@@ -25,9 +25,12 @@ canvas{display:block;position:fixed;left:0;top:0;touch-action:manipulation}
 #stop{font-size:22px;min-width:1.2em;text-align:center}
 button{pointer-events:auto;font:inherit;font-size:14px;color:var(--fg);background:var(--panel);border:1px solid #4a5a9a;border-radius:14px;padding:8px 14px;white-space:nowrap}
 button:focus-visible{outline:2px solid var(--gold)}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 30px);transform:translate(-50%,12px);max-width:86vw;box-sizing:border-box;text-align:center;background:var(--panel);border:1px solid #4a5a9a;border-radius:14px;padding:10px 16px;font-size:16px;line-height:1.35;opacity:0;pointer-events:none;transition:opacity .35s,transform .35s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="ui"><div><div id="stop">0</div></div><button id="reset">Start again</button></div>
+<div id="toast"></div>
 <script>
 (function(){
 const HALF=9.6,R=Math.random,NSTOP=24;
@@ -94,6 +97,17 @@ function build(){
 let stop=0,shown=0,target=0,vis=0,lx=0,ly=11;
 const ui=document.getElementById('stop');
 function updateUI(){ui.textContent=stop}
+// ---------- December schedule + saved progress ----------
+// message 1 opens on 1 December, message 2 on the 2nd ... message 24 on the 24th (device date); unread ones wait for you
+function dayAvail(){const d=new Date(),y=d.getFullYear();if(y<2026)return 0;if(y>2026)return NSTOP;if(d.getMonth()<11)return 0;return Math.min(NSTOP,d.getDate())}
+const STORE='snowyLabyrinth.v1';
+function saveProg(){try{localStorage.setItem(STORE,JSON.stringify({read:marks.filter(m=>m.read).length}))}catch(e){}}
+function loadProg(){try{const o=JSON.parse(localStorage.getItem(STORE)||'null');return o&&o.read>0?Math.min(NSTOP,o.read|0):0}catch(e){return 0}}
+function clearProg(){try{localStorage.removeItem(STORE)}catch(e){}}
+function applyProgress(n){stop=n;target=n?fpStop[n-1]+1:0;shown=target;vis=target;marks.forEach((m,k)=>{m.lit=k<n;m.read=k<n});if(vis>0){const f=fps[vis-1];lx=f.x;ly=f.y}updateUI()}
+let toastTm=0;const toastEl=document.getElementById('toast');
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toastTm);toastTm=setTimeout(()=>toastEl.classList.remove('on'),4200)}
+applyProgress(loadProg());
 // ---------- songs: one per stop, starts when the footsteps start ----------
 let MA=null,MWANT=0,MWAS=false,MFB=0;const MURL={};
 function songUrl(n){if(MURL[n])return MURL[n];const d=window.SONGDATA&&window.SONGDATA[n];if(!d)return null;const r=atob(d),u=new Uint8Array(r.length);for(let q=0;q<r.length;q++)u[q]=r.charCodeAt(q);return MURL[n]=URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}))}
@@ -105,10 +119,18 @@ function songPlay(n,tries){MWANT=n;tries=tries||0;try{if(!MA){MA=new Audio();MA.
   MA.pause();MA.src=u;MA.loop=false;MA.volume=1;try{MA.currentTime=0}catch(e){}const p=MA.play();if(p&&p.catch)p.catch(()=>{});
   setTimeout(()=>{if(n<NSTOP)songUrl(n+1)},1500)}catch(e){}}
 const songHide=()=>{if(MA&&!MA.paused){try{MA.pause()}catch(e){}}MWANT=0;MWAS=false};document.addEventListener('visibilitychange',()=>{if(document.hidden)songHide()});addEventListener('pagehide',songHide);document.addEventListener('freeze',songHide);
-function nextStop(){if(seq){tapSeq();return}if(stop<NSTOP&&shown>=target-.001){stop++;songPlay(stop);target=fpStop[stop-1]+1;updateUI()}}
+function nextStop(){if(seq){tapSeq();return}if(shown<target-.001)return;
+  if(stop>=NSTOP){toast('That was the last message. Merry Christmas \u2744\uFE0F');return}
+  const av=dayAvail();
+  if(stop>=av){toast(av===0?'Your first message arrives on 1 December \u2744\uFE0F':'Come back tomorrow for message '+(stop+1)+' \u2744\uFE0F');return}
+  stop++;songPlay(stop);target=fpStop[stop-1]+1;updateUI()}
 cvs.addEventListener('pointerup',nextStop);
 addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&document.activeElement.tagName!=='BUTTON'){if(e.repeat){e.preventDefault();return}e.preventDefault();nextStop()}});
-document.getElementById('reset').addEventListener('click',e=>{e.currentTarget.blur();songStop();seq=null;shown=target=vis=stop=0;marks.forEach(m=>{m.lit=false;m.read=false});fps.forEach(f=>f.born=0);lx=0;ly=11;updateUI()});
+const resetBtn=document.getElementById('reset');let rsArm=false,rsTm=0;
+resetBtn.addEventListener('click',e=>{e.currentTarget.blur();
+  if(!rsArm&&stop>0){rsArm=true;resetBtn.textContent='Tap again to restart';clearTimeout(rsTm);rsTm=setTimeout(()=>{rsArm=false;resetBtn.textContent='Start again'},3000);return}
+  rsArm=false;clearTimeout(rsTm);resetBtn.textContent='Start again';
+  songStop();seq=null;shown=target=vis=stop=0;marks.forEach(m=>{m.lit=false;m.read=false});fps.forEach(f=>f.born=0);lx=0;ly=11;clearProg();updateUI()});
 let rsT=0;addEventListener('resize',()=>{clearTimeout(rsT);rsT=setTimeout(()=>{if(!M)return;if(innerWidth===W&&Math.abs(innerHeight-H)<130)return;build()},250)});
 
 // ---------- drawing ----------
@@ -284,7 +306,7 @@ function drawSeq(dt){
   seq.t+=dt;const t=seq.t;if(t>=T_READ+8.5&&seq.close<0)seq.close=0;
   ctx.setTransform(dpr,0,0,dpr,0,0);
   let ca=1;
-  if(seq.close>=0){seq.close+=dt;ca=1-ease(seq.close/.5);if(seq.close>.5){marks[seq.k].read=true;seq=null;return}}
+  if(seq.close>=0){seq.close+=dt;ca=1-ease(seq.close/.5);if(seq.close>.5){marks[seq.k].read=true;saveProg();seq=null;return}}
   const dim=.6*ease((t-3.4)/2.2)*ca;
   if(dim>0){ctx.fillStyle='rgba(8,5,20,'+dim+')';ctx.fillRect(0,0,W,H)}
   const U=Math.min(W,H),side=seq.sx<W/2?1:-1,P0=[seq.sx,seq.sy],P1=[W/2+side*W*.45,seq.sy-H*.32],P2=[W/2,H*.24],big=U*.22;
