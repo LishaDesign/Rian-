@@ -111,6 +111,9 @@ function applyProgress(n){stop=n;target=n?fpStop[n-1]+1:0;shown=target;vis=targe
 let toastTm=0;const toastEl=document.getElementById('toast');
 function toast(msg){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toastTm);toastTm=setTimeout(()=>toastEl.classList.remove('on'),4200)}
 applyProgress(loadProg());
+// open straight at today's message: skip ahead so only today's walk is left, no tapping through earlier days
+{const av=dayAvail();if(av>1&&stop<av-1){applyProgress(av-1);saveProg()}
+ if(av>0&&stop<av&&stop<NSTOP)setTimeout(()=>toast('Tap to open today\u2019s message (message '+av+') \u2744\uFE0F'),600)}
 // ---------- songs: one per stop, starts when the footsteps start ----------
 let MA=null,MWANT=0,MWAS=false,MFB=0;const MURL={};
 function songUrl(n){if(MURL[n])return MURL[n];const d=window.SONGDATA&&window.SONGDATA[n];if(!d)return null;const r=atob(d),u=new Uint8Array(r.length);for(let q=0;q<r.length;q++)u[q]=r.charCodeAt(q);return MURL[n]=URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}))}
