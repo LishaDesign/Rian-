@@ -29,11 +29,52 @@ button:focus-visible{outline:2px solid var(--gold)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #cap{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 36px);white-space:nowrap;text-align:center;padding:0 16px;font-family:'Sacramento','Dancing Script','Segoe Script','Bradley Hand','Snell Roundhand','Apple Chancery','Brush Script MT',cursive;font-weight:400;font-size:clamp(22px,7vw,40px);line-height:1.2;color:#fff;text-shadow:0 0 12px rgba(255,255,255,.3),0 1px 3px rgba(0,0,20,.8);pointer-events:none;opacity:1;transition:opacity .4s}
 #cap.off{opacity:0}
+#rmb{padding:8px 12px}
+#rm{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86vw,340px);box-sizing:border-box;background:rgba(12,20,52,.94);border:1px solid #4a5a9a;border-radius:18px;padding:20px 18px 16px;text-align:center;font-size:16px;line-height:1.45;z-index:20;box-shadow:0 10px 40px rgba(0,0,0,.5);-webkit-user-select:none;user-select:none}
+#rm[hidden]{display:none}
+#rm b{display:block;font-size:19px;margin-bottom:6px;color:var(--gold)}
+#rm small{display:block;opacity:.8;font-size:13px;margin-top:8px}
+#rm .row{display:flex;gap:10px;justify-content:center;margin-top:14px}
+#rm .go{background:#2c3f86;border-color:var(--gold)}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="ui"><div><div id="stop">0</div></div><button id="reset">Start again</button></div>
+<div id="ui"><div><div id="stop">0</div></div><button id="rmb" aria-label="Add daily reminders">🔔</button><button id="reset">Start again</button></div>
 <div id="toast"></div>
 <div id="cap">Dinge van jou wat ek appreciate</div>
+<div id="rm" hidden role="dialog" aria-label="Daily reminders"><b>Daily reminders \u2744\uFE0F</b><span id="rmt">Add a reminder to your calendar so you don&rsquo;t miss a message: 4:25 am on weekdays until the 15th, 8:30 am on weekends, then 8:30 am every day from the 16th.</span><small id="rms" hidden>Open the file that just downloaded and tap Add. If nothing happened, open this link in Chrome.</small><div class="row"><button id="rmgo" class="go">Add reminders</button><button id="rmno">Not now</button></div></div>
+<script>
+(function(){
+var KEY='snowyLabyrinth.rm',card=document.getElementById('rm'),go=document.getElementById('rmgo'),no=document.getElementById('rmno'),b=document.getElementById('rmb'),note=document.getElementById('rms'),txt=document.getElementById('rmt');
+function pad(n){return(n<10?'0':'')+n}
+function ics(){
+  var d=new Date(),st=d.getUTCFullYear()+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+'T'+pad(d.getUTCHours())+pad(d.getUTCMinutes())+pad(d.getUTCSeconds())+'Z';
+  function ev(id,start,end,rule,txt){return['BEGIN:VEVENT','UID:labyrinth-'+id+'@snowy-labyrinth','DTSTAMP:'+st,'DTSTART:'+start,'DTEND:'+end,'RRULE:'+rule,'SUMMARY:Open today\u2019s labyrinth message \u2744','DESCRIPTION:Your message for today is waiting.','TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Your message for today is waiting','TRIGGER:PT0S','END:VALARM','END:VEVENT']}
+  var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Snowy Labyrinth//EN','CALSCALE:GREGORIAN']
+   .concat(ev('weekdays','20261202T042500','20261202T043000','FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20261215T235959'))
+   .concat(ev('weekends','20261205T083000','20261205T083500','FREQ=WEEKLY;BYDAY=SA,SU;UNTIL=20261215T235959'))
+   .concat(ev('daily','20261216T083000','20261216T083500','FREQ=DAILY;COUNT=9'))
+   .concat(['END:VCALENDAR']);
+  return L.join('\r\n')+'\r\n';
+}
+function download(){
+  try{
+    var blob=new Blob([ics()],{type:'text/calendar;charset=utf-8'}),u=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=u;a.download='labyrinth-reminders.ics';a.rel='noopener';document.body.appendChild(a);a.click();
+    setTimeout(function(){a.remove();URL.revokeObjectURL(u)},4000);
+    return true;
+  }catch(e){return false}
+}
+function done(){try{localStorage.setItem(KEY,'1')}catch(e){}}
+function open(){card.hidden=false}
+function close(){card.hidden=true;done()}
+go.addEventListener('click',function(e){e.stopPropagation();download();txt.hidden=true;note.hidden=false;go.hidden=true;no.textContent='Close';done()});
+no.addEventListener('click',function(e){e.stopPropagation();close()});
+b.addEventListener('click',function(e){e.stopPropagation();txt.hidden=false;note.hidden=true;go.hidden=false;no.textContent='Not now';open()});
+['pointerup','keydown'].forEach(function(t){card.addEventListener(t,function(e){e.stopPropagation()})});
+var seen=false;try{seen=!!localStorage.getItem(KEY)}catch(e){}
+if(!seen)setTimeout(open,1800);
+})();
+</script>
 <script>
 (function(){
 const HALF=9.6,R=Math.random,NSTOP=24;
